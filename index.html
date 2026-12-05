@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>나라장터 품목별 수요기관 검색 시스템</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    @import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css');
+
+    body {
+      font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 4px;
+    }
+
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
+      <div class="flex items-center space-x-3 min-w-0">
+        <div
+          class="w-10 h-10 shrink-0 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
+          <i class="fa-solid fa-building-flag text-lg"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-bold text-slate-900 tracking-tight flex items-center gap-2 truncate">
+            나라장터 품목별 수요기관 검색 프로그램
+            <span
+              class="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200 shrink-0">G2B
+              Analytics</span>
+          </h1>
+          <p class="text-xs text-slate-500 truncate">품명·세부품목별 발주 수요기관, 공급업체, 단가·수량 및 변경차수 현황 조회</p>
+        </div>
+      </div>
+
+      <!-- Quick Action Buttons -->
+      <div class="flex items-center space-x-2 shrink-0">
+        <label for="tsvFileInput"
+          class="cursor-pointer inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition">
+          <i class="fa-solid fa-file-arrow-up mr-1.5 text-emerald-600"></i> <span class="hidden sm:inline">파일 열기</span><span class="sm:hidden">열기</span>
+        </label>
+        <input type="file" id="tsvFileInput" accept=".csv,.tsv,.txt" class="hidden">
+
+        <button id="btnOpenPasteModal"
+          class="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 transition">
+          <i class="fa-solid fa-paste mr-1.5 text-indigo-600"></i> <span class="hidden sm:inline">데이터 붙여넣기</span><span class="sm:hidden">붙여넣기</span>
+        </button>
+
+        <button id="btnExportFiltered"
+          class="inline-flex items-center px-3 py-1.5 text-xs font-semibold rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition shadow-xs">
+          <i class="fa-solid fa-file-excel mr-1.5"></i> <span class="hidden sm:inline">CSV 다운로드</span><span class="sm:hidden">저장</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Container -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+
+    <!-- TOP Ranked Items Summary Bar -->
+    <div
+      class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-2xl p-5 shadow-lg border border-slate-800">
+      <div
+        class="flex flex-col md:flex-row items-start md:items-center justify-between pb-3 border-b border-white/10 gap-2 mb-4">
+        <div class="flex items-center gap-2 flex-wrap">
+          <span
+            class="px-2.5 py-1 rounded-md bg-amber-500/20 border border-amber-400/30 text-amber-300 text-xs font-bold flex items-center gap-1.5">
+            <i class="fa-solid fa-crown text-amber-400"></i> 주요 품목·기관·업체 하이라이트
+          </span>
+          <span class="text-xs text-slate-300">항목을 클릭하면 해당 조건으로 즉시 필터링됩니다.</span>
+        </div>
+        <div class="text-xs text-slate-400" id="datasetDateRange">기준일자: -</div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="topHighlightsContainer">
+        <!-- Rendered via JS -->
+      </div>
+    </div>
+
+    <!-- KPI Summary Cards -->
+    <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+        <div class="flex items-center justify-between text-slate-400 mb-1.5">
+          <span class="text-xs font-semibold text-slate-600">검색된 납품요구 건수</span>
+          <i class="fa-solid fa-file-lines text-blue-500"></i>
+        </div>
+        <div class="text-2xl font-extrabold text-slate-900" id="statTotalCount">0<span
+            class="text-sm font-normal text-slate-500 ml-1">건</span></div>
+        <div class="text-xs text-slate-500 mt-1" id="statUniqueOrders">고유 납품번호: 0건</div>
+      </div>
+
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+        <div class="flex items-center justify-between text-slate-400 mb-1.5">
+          <span class="text-xs font-semibold text-slate-600">최종 유효 납품금액 (Y)</span>
+          <i class="fa-solid fa-won-sign text-emerald-500"></i>
+        </div>
+        <div class="text-2xl font-extrabold text-emerald-600" id="statFinalAmount">0<span
+            class="text-sm font-normal text-slate-500 ml-1">원</span></div>
+        <div class="text-xs text-slate-500 mt-1" id="statTotalAmount">전체 행 합산: 0원</div>
+      </div>
+
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+        <div class="flex items-center justify-between text-slate-400 mb-1.5">
+          <span class="text-xs font-semibold text-slate-600">발주 수요기관 수</span>
+          <i class="fa-solid fa-building-columns text-purple-500"></i>
+        </div>
+        <div class="text-2xl font-extrabold text-purple-600" id="statAgencyCount">0<span
+            class="text-sm font-normal text-slate-500 ml-1">기관</span></div>
+        <div class="text-xs text-slate-500 mt-1" id="statUniqueSuppliers">참여 공급업체: 0개사</div>
+      </div>
+
+      <div class="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+        <div class="flex items-center justify-between text-slate-400 mb-1.5">
+          <span class="text-xs font-semibold text-slate-600">총 납품 수량 (Y)</span>
+          <i class="fa-solid fa-boxes-stacked text-amber-500"></i>
+        </div>
+        <div class="text-2xl font-extrabold text-amber-600" id="statTotalQty">0</div>
+        <div class="text-xs text-slate-500 mt-1 truncate" id="statUnitSummary">단위별: -</div>
+      </div>
+    </div>
+
+    <!-- Search & Filter Controls -->
+    <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-xs space-y-4">
+      <div
+        class="flex flex-col sm:flex-row items-start sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
+        <h2 class="text-sm font-bold text-slate-900 flex items-center gap-2">
+          <i class="fa-solid fa-magnifying-glass-chart text-blue-600"></i> 품목별 수요기관 정밀 검색 조건
+        </h2>
+        <button id="btnResetFilters"
+          class="text-xs text-slate-500 hover:text-blue-600 flex items-center gap-1 font-medium cursor-pointer">
+          <i class="fa-solid fa-rotate-left"></i> 전체 필터 초기화
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <!-- 1. 품명 (물품분류) -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+            <span><i class="fa-solid fa-tag text-blue-500 mr-1"></i> 품명 (물품분류)</span>
+            <span class="text-[11px] text-slate-400 font-normal" id="itemCountLabel"></span>
+          </label>
+          <select id="filterItem"
+            class="w-full text-xs rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 py-2 px-3 border transition font-medium">
+            <option value="ALL">전체 품명</option>
+          </select>
+        </div>
+
+        <!-- 2. 세부 품목명 (규격/모델) -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+            <span><i class="fa-solid fa-cube text-cyan-600 mr-1"></i> 세부 품목명 (모델/규격)</span>
+            <span class="text-[11px] text-slate-400 font-normal" id="productCountLabel"></span>
+          </label>
+          <select id="filterProduct"
+            class="w-full text-xs rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 py-2 px-3 border transition font-medium">
+            <option value="ALL">전체 세부 품목</option>
+          </select>
+        </div>
+
+        <!-- 3. 발주 수요기관 -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+            <span><i class="fa-solid fa-landmark text-emerald-500 mr-1"></i> 발주 수요기관</span>
+            <span class="text-[11px] text-slate-400 font-normal" id="agencyCountLabel"></span>
+          </label>
+          <select id="filterAgency"
+            class="w-full text-xs rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 py-2 px-3 border transition font-medium">
+            <option value="ALL">전체 수요기관</option>
+          </select>
+        </div>
+
+        <!-- 4. 공급업체명 -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1 flex items-center justify-between">
+            <span><i class="fa-solid fa-industry text-indigo-500 mr-1"></i> 공급업체명</span>
+            <span class="text-[11px] text-slate-400 font-normal" id="supplierCountLabel"></span>
+          </label>
+          <select id="filterSupplier"
+            class="w-full text-xs rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 py-2 px-3 border transition font-medium">
+            <option value="ALL">전체 업체</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Second Row: Keyword, Date Range, Cert -->
+      <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <!-- 통합 키워드 검색 -->
+        <div class="lg:col-span-2">
+          <label class="block text-xs font-semibold text-slate-700 mb-1">
+            <i class="fa-solid fa-keyboard text-slate-500 mr-1"></i> 통합 키워드 검색 (품목명·물품식별번호·수요기관·업체·요청명)
+          </label>
+          <div class="relative">
+            <input type="text" id="searchKeyword" placeholder="예: BS-G217, 24992001, 무안군, 미로, 스마트승강장..."
+              class="w-full text-xs rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 focus:ring-1 focus:ring-blue-500 py-2 pl-8 pr-3 border transition">
+            <i class="fa-solid fa-magnifying-glass absolute left-2.5 top-2.5 text-slate-400 text-xs"></i>
+          </div>
+        </div>
+
+        <!-- 납품요구일자 범위 -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">
+            <i class="fa-solid fa-calendar-days text-slate-500 mr-1"></i> 납품요구일자 (From ~ To)
+          </label>
+          <div class="flex items-center gap-1.5">
+            <input type="date" id="filterDateFrom"
+              class="w-full text-xs rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 py-1.5 px-2 border">
+            <span class="text-slate-400 text-xs">~</span>
+            <input type="date" id="filterDateTo"
+              class="w-full text-xs rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 py-1.5 px-2 border">
+          </div>
+        </div>
+
+        <!-- 인증유형 필터 -->
+        <div>
+          <label class="block text-xs font-semibold text-slate-700 mb-1">
+            <i class="fa-solid fa-certificate text-amber-500 mr-1"></i> 물품·기업 인증유형
+          </label>
+          <select id="filterCert"
+            class="w-full text-xs rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 py-2 px-3 border transition font-medium">
+            <option value="ALL">전체 인증유형</option>
+            <option value="여성기업">여성기업제품</option>
+            <option value="장애인기업">장애인기업제품</option>
+            <option value="소기업">소기업</option>
+            <option value="소상공인">소상공인</option>
+            <option value="단체표준인증">단체표준인증</option>
+            <option value="창업기업">창업기업제품</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Quick Tag Buttons & Checkboxes -->
+      <div class="pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="font-semibold text-slate-600 mr-1"><i class="fa-solid fa-bolt text-amber-500"></i> 주요 품명·업체
+            바로가기:</span>
+          <div id="quickSupplierTags" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="flex items-center gap-4">
+          <label class="inline-flex items-center cursor-pointer text-slate-600 font-medium">
+            <input type="checkbox" id="checkFinalOnly"
+              class="rounded border-slate-300 text-blue-600 shadow-xs focus:ring-blue-500 mr-1.5" checked>
+            최종 유효 건만 (최종=Y)
+          </label>
+          <label class="inline-flex items-center cursor-pointer text-slate-600 font-medium">
+            <input type="checkbox" id="checkSplitOnly"
+              class="rounded border-slate-300 text-amber-600 shadow-xs focus:ring-amber-500 mr-1.5">
+            변경·취소 차수만
+          </label>
+        </div>
+      </div>
+    </div>
+
+    <!-- Charts & Analytics Section -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <!-- 1. 수요기관별 납품금액 순위 -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs lg:col-span-2">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-chart-bar text-blue-600"></i> 조건별 발주 수요기관 납품금액 순위 (Top 10)
+          </h3>
+          <span class="text-[11px] text-slate-400">막대 클릭 시 기관 필터링 · 단위: 백만원</span>
+        </div>
+        <div class="h-60">
+          <canvas id="chartAgency"></canvas>
+        </div>
+      </div>
+
+      <!-- 2. 공급업체별 수주 비중 -->
+      <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
+        <div class="flex items-center justify-between mb-3">
+          <h3 class="text-xs font-bold text-slate-800 flex items-center gap-2">
+            <i class="fa-solid fa-chart-pie text-indigo-600"></i> 공급업체별 수주 비중
+          </h3>
+          <span class="text-[11px] text-slate-400">금액 비중</span>
+        </div>
+        <div class="h-60">
+          <canvas id="chartSupplier"></canvas>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Results Tabs -->
+    <div class="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
+      <!-- Tabs Header -->
+      <div class="border-b border-slate-200 bg-slate-50/70 px-4 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex space-x-1 overflow-x-auto" id="tabContainer">
+          <button data-tab="tabAgency"
+            class="tab-btn active px-4 py-3.5 text-xs font-bold border-b-2 border-blue-600 text-blue-700 flex items-center gap-2 transition whitespace-nowrap cursor-pointer">
+            <i class="fa-solid fa-landmark"></i> 수요기관별 품목 집계 (<span id="tabCountAgency">0</span>개 기관)
+          </button>
+          <button data-tab="tabProduct"
+            class="tab-btn px-4 py-3.5 text-xs font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent flex items-center gap-2 transition whitespace-nowrap cursor-pointer">
+            <i class="fa-solid fa-cubes"></i> 품목별 수요기관 집계 (<span id="tabCountProduct">0</span>개 품목)
+          </button>
+          <button data-tab="tabDetail"
+            class="tab-btn px-4 py-3.5 text-xs font-medium text-slate-500 hover:text-slate-800 border-b-2 border-transparent flex items-center gap-2 transition whitespace-nowrap cursor-pointer">
+            <i class="fa-solid fa-table-list"></i> 납품요구 상세 목록 (<span id="tabCountDetail">0</span>건)
+          </button>
+        </div>
+        <div class="text-[11px] text-slate-400 hidden md:block">
+          * 상세 목록에서 행을 클릭하면 계약·규격·인증 상세 정보가 열립니다.
+        </div>
+      </div>
+
+      <!-- Tab 1: Agency-Centric Grouping (수요기관별 품목 집계) -->
+      <div id="tabAgency" class="tab-pane p-5">
+        <div id="agencyCentricContainer" class="space-y-4">
+          <!-- Rendered via JS -->
+        </div>
+      </div>
+
+      <!-- Tab 2: Product-Centric Grouping (품목별 수요기관 집계) -->
+      <div id="tabProduct" class="tab-pane hidden p-5">
+        <div id="productCentricContainer" class="space-y-4">
+          <!-- Rendered via JS -->
+        </div>
+      </div>
+
+      <!-- Tab 3: Detailed Table -->
+      <div id="tabDetail" class="tab-pane hidden p-0">
+        <div class="overflow-x-auto custom-scroll max-h-[640px]">
+          <table class="w-full text-left text-xs border-collapse">
+            <thead class="bg-slate-100 text-slate-600 sticky top-0 z-10 shadow-xs border-b border-slate-200">
+              <tr>
+                <th class="py-2.5 px-3 font-semibold whitespace-nowrap">차수/상태</th>
+                <th class="py-2.5 px-3 font-semibold whitespace-nowrap cursor-pointer hover:text-blue-600" data-sort="agencyName">수요기관 ↕</th>
+                <th class="py-2.5 px-3 font-semibold whitespace-nowrap cursor-pointer hover:text-blue-600" data-sort="supplierName">공급업체명 ↕</th>
+                <th class="py-2.5 px-3 font-semibold whitespace-nowrap">품명</th>
+                <th class="py-2.5 px-3 font-semibold min-w-[220px]">상세 품목명 (규격 / 모델)</th>
+                <th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap cursor-pointer hover:text-blue-600" data-sort="unitPrice">단가(원) ↕</th>
+                <th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap cursor-pointer hover:text-blue-600" data-sort="qty">수량 ↕</th>
+                <th class="py-2.5 px-3 font-semibold text-right whitespace-nowrap cursor-pointer hover:text-blue-600" data-sort="amount">납품금액(원) ↕</th>
+                <th class="py-2.5 px-3 font-semibold whitespace-nowrap cursor-pointer hover:text-blue-600" data-sort="orderDate">납품요구일자 ↕</th>
+                <th class="py-2.5 px-3 font-semibold whitespace-nowrap">납품기한</th>
+                <th class="py-2.5 px-3 font-semibold text-center whitespace-nowrap">상세</th>
+              </tr>
+            </thead>
+            <tbody id="detailTableBody" class="divide-y divide-slate-100">
+              <!-- Rendered via JS -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+  </main>
+
+  <!-- Modal for Row Detail -->
+  <div id="rowDetailModal"
+    class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b pb-3">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+          <h3 class="text-base font-bold text-slate-900" id="modalTitle">납품요구 상세 정보</h3>
+        </div>
+        <button id="modalCloseBtn" class="text-slate-400 hover:text-slate-600 text-lg p-1 cursor-pointer">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <div id="modalContent" class="text-xs space-y-3">
+        <!-- Rendered via JS -->
+      </div>
+      <div class="pt-3 border-t text-right">
+        <button id="modalCloseBtnBottom"
+          class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs transition cursor-pointer">
+          닫기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal for Paste Data -->
+  <div id="pasteDataModal"
+    class="fixed inset-0 bg-slate-900/60 backdrop-blur-xs z-50 flex items-center justify-center hidden p-4">
+    <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between border-b pb-3">
+        <h3 class="text-base font-bold text-slate-900 flex items-center gap-2">
+          <i class="fa-solid fa-paste text-indigo-600"></i> 나라장터 데이터 직접 붙여넣기
+        </h3>
+        <button id="pasteModalCloseBtn" class="text-slate-400 hover:text-slate-600 text-lg p-1 cursor-pointer">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-600">
+        나라장터에서 복사한 TSV/CSV 텍스트를 그대로 붙여넣으세요. 상단의 <code>검색조건 : 프롬프트...</code> 줄이 포함되어 있어도 자동으로 제거하고 파싱합니다.
+      </p>
+      <textarea id="pasteTextarea" rows="10"
+        placeholder='"납품요구번호"	"납품요구변경차수"	...'
+        class="w-full text-xs font-mono rounded-lg border-slate-300 bg-slate-50 focus:bg-white focus:border-blue-500 p-3 border"></textarea>
+      <div class="flex justify-end gap-2 pt-2">
+        <button id="pasteCancelBtn"
+          class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs transition cursor-pointer">
+          취소
+        </button>
+        <button id="pasteApplyBtn"
+          class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg text-xs transition cursor-pointer">
+          데이터 적용하기
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Footer -->
+  <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+    조달청 나라장터 종합쇼핑몰 납품요구 데이터 분석 도구 | 품목별·수요기관별·업체별 실시간 검색
+  </footer>
+
+  <!-- Offline Embedded Data + Application Script -->
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+
+</html>
